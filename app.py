@@ -11,9 +11,20 @@ import plotly.express as px
 import streamlit as st
 
 st.set_page_config(page_title="Summit & Stream Dashboard", layout="wide")
-st.title("Summit & Stream Outfitters - Sales Dashboard")
+# Reduce unnecessary space at the top
+st.markdown("""
+<style>
+    .block-container {
+        padding-top: 1rem;
+    }
+    [data-testid="stSidebarContent"] {
+        padding-top: 1rem;
+    }
+</style>
+""", unsafe_allow_html=True)
+st.title("Summit & Stream Outfitters")
 #st.caption("Use the filters on the left. Every chart, KPI and the table update together.")
-st.caption("Use the filters on the left to explore sales and customer data.")
+st.caption("Sales Performance Dashboard | Use the filters to explore the data.")
 
 # ------------------------------------------------------------------ 1. DATA
 from pathlib import Path
@@ -40,23 +51,26 @@ def slicer(label, series, key):
     options = sorted(series.dropna().unique().tolist())
     return st.sidebar.multiselect(label, options, default=options, key=key)
 
-years      = slicer("Year", tx["Year"], "f_year")
-regions    = slicer("Region", tx["Region"], "f_region")
-categories = slicer("Category", tx["Category"], "f_category")
-channels   = slicer("Channel", tx["Channel"], "f_channel")
-segments   = slicer("Customer segment", customers["Segment"], "f_segment")
 
-# Reset_filter functionality changed to explicitly restore all five filters.
+# Reset filter functionality
 def reset_filters():
-    #for k in ("f_year", "f_region", "f_category", "f_channel", "f_segment"):
-        #st.session_state.pop(k, None)  # widgets fall back to their defaults
     st.session_state["f_year"] = sorted(tx["Year"].dropna().unique().tolist())
     st.session_state["f_region"] = sorted(tx["Region"].dropna().unique().tolist())
     st.session_state["f_category"] = sorted(tx["Category"].dropna().unique().tolist())
     st.session_state["f_channel"] = sorted(tx["Channel"].dropna().unique().tolist())
     st.session_state["f_segment"] = sorted(customers["Segment"].dropna().unique().tolist())
 
+
 st.sidebar.button("Reset filters", on_click=reset_filters)
+
+years = slicer("Year", tx["Year"], "f_year")
+regions = slicer("Region", tx["Region"], "f_region")
+categories = slicer("Category", tx["Category"], "f_category")
+channels = slicer("Channel", tx["Channel"], "f_channel")
+segments = slicer("Customer segment", customers["Segment"], "f_segment")
+
+st.sidebar.caption("Customer segment applies to the Customers tab only.")
+
 
 # ------------------------------------------------------------------ 3. FILTER
 mask = (
@@ -88,12 +102,6 @@ k2.metric("Profit", f"${profit / 1_000_000:,.2f}M",
 k3.metric("Profit margin", f"{margin:.1%}")
 k4.metric("Orders", f"{orders:,}")
 k5.metric("Return rate", f"{return_rate:.1%}")
-#k1.metric("Revenue", f"${revenue:,.0f}")
-#k2.metric("Profit", f"${profit:,.0f}")
-#k3.metric("Profit margin", f"{margin:.1%}")
-#k4.metric("Orders", f"{orders:,}")
-#k5.metric("Return rate", f"{return_rate:.1%}")
-
 # ------------------------------------------------------------------ 5. CHARTS
 # colour-blind-safe palette (Okabe-Ito)
 PALETTE = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"]
@@ -124,6 +132,7 @@ for _, e in ev.iterrows():
 
 #style(fig_trend, "Weekly revenue (shaded = promotions / outage)")
 style(fig_trend, "Weekly revenue trend")
+fig_trend.update_layout(height=350)
 
 df = df.assign(YearQuarter=df["Year"].astype(str) + "-" + df["Quarter"])
 mix = df.groupby(["YearQuarter", "Category"], as_index=False)["Revenue"].sum()
@@ -135,9 +144,11 @@ fig_mix = px.bar(
     color_discrete_sequence=PALETTE,
 )
 fig_mix.update_yaxes(title="Revenue ($)", tickformat="$,.0f")
-fig_mix.update_xaxes(title="")
+fig_mix.update_xaxes(title="", tickangle=-45)
 style(fig_mix, "Quarterly revenue by category")
-fig_mix.update_layout(legend=dict(y=-0.25))
+fig_mix.update_layout(height=400, 
+                      legend=dict(y=-0.35),
+                      margin=dict(b=100))
 
 # Profit margin by subcategory
 sub = df.groupby("Subcategory").agg(
@@ -158,11 +169,6 @@ fig_bar = px.bar(
     text=sub["Margin"].map("{:.0%}".format)
 )
 
-#fig_bar.add_vline(
-#    x=overall,
-#   line_dash="dash",
-#    line_color="#444444"
-#)
 fig_bar.add_vline(
     x=overall,
     line_dash="dash",
@@ -181,7 +187,7 @@ fig_bar.update_xaxes(
 fig_bar.update_yaxes(title="")
 style(fig_bar, "Profit margin by subcategory")
 
-fig_bar.update_layout(height=500)
+fig_bar.update_layout(height=400)
 
 fig_bar.update_traces(textposition="outside", cliponaxis=False)
 #style(fig_bar, "Profit margin by subcategory (dashed = overall)")
@@ -200,7 +206,6 @@ fig_scatter = px.scatter(
     opacity=0.45,
     log_x=True,
     log_y=True,
-    #color_discrete_sequence=PALETTE,
     color_discrete_map={
     "Casual": PALETTE[0],
     "Enthusiast": PALETTE[1],
@@ -248,11 +253,11 @@ fig_map.update_layout(
     margin=dict(l=0, r=0, t=50, b=0)
 )
 
-style(fig_map, "Revenue per 1,000 residents (rates, not totals)")
+style(fig_map, "Revenue per 1,000 residents")
 # Improve map size and color legend
 fig_map.update_layout(
-    height=450,
-    margin=dict(l=10, r=10, t=50, b=80),
+    height=350,
+    margin=dict(l=10, r=10, t=40, b=60),
     coloraxis_colorbar=dict(
         orientation="h",
         title=dict(
@@ -272,14 +277,37 @@ fig_map.update_layout(
 
 fig_map.update_geos(
     bgcolor="rgba(0,0,0,0)",
-    projection_scale=1.10
+    projection_scale=1.20
 )
 # TODO: fig_bar (snippet S10), fig_scatter (S11), fig_map (S12)
 
 # ------------------------------------------------------------------ 6. LAYOUT
-tab_overview, tab_customers, tab_data = st.tabs(["Overview", "Customers", "Data table"])
+tab_overview, tab_products, tab_customers, tab_data = st.tabs(
+    ["Overview", "Product Analysis", "Customers", "Data Table"]
+)
 
 with tab_overview:
+    st.subheader("Regional performance summary")
+
+    summary = df.groupby("Region").agg(
+        Revenue=("Revenue", "sum"),
+        Profit=("Profit", "sum"),
+        Orders=("Revenue", "size")
+    )
+
+    summary["Profit Margin"] = summary["Profit"] / summary["Revenue"]
+    summary["Return Rate"] = df["Returned"].eq("Yes").groupby(df["Region"]).mean()
+
+    st.dataframe(
+        summary.style.format({
+            "Revenue": "${:,.2f}",
+            "Profit": "${:,.2f}",
+            "Orders": "{:,}",
+            "Profit Margin": "{:.1%}",
+            "Return Rate": "{:.1%}"
+        })
+    )
+
     left, right = st.columns(2)
 
     with left:
@@ -287,44 +315,51 @@ with tab_overview:
         st.caption("Shaded areas indicate promotions and outages.")
 
     with right:
+        st.plotly_chart(fig_map)
+
+
+with tab_products:
+    left, right = st.columns(2)
+
+    with left:
         st.plotly_chart(fig_mix)
 
-    st.divider()
-
-    st.plotly_chart(fig_bar)
-    st.caption(f"Orange dashed line: overall profit margin ({overall:.1%}).")
-
-    st.divider()
-
-    st.plotly_chart(fig_map)
-
-#with tab_overview:
-   # left, right = st.columns(2)
-   # with left:
-   #     st.plotly_chart(fig_trend)
-   # with right:
-    #    st.plotly_chart(fig_mix)
-    # TODO: add the bar chart and the map in a second row
-    #st.plotly_chart(fig_bar)
-    #st.plotly_chart(fig_map)
-
+    with right:
+        st.plotly_chart(fig_bar)
+        st.caption(
+            f"Orange dashed line: overall profit margin ({overall:.1%})."
+        )
 with tab_customers:
-    st.plotly_chart(fig_scatter)
+    if cust.empty:
+        st.warning("No customers match the selected filters.")
+    else:
+        st.plotly_chart(fig_scatter)
+
     st.caption(
         "This chart responds to Region and Customer Segment only."
     )
 
 with tab_data:
     all_cols = list(df.columns)
-    shown = st.multiselect("Columns to show", all_cols, default=all_cols, key="f_cols")
-
-    table = df[shown].sort_values("Date", ascending=False) if "Date" in shown else df[shown]
-    st.write(f"{len(table):,} rows match the current filters")
-    st.dataframe(table, hide_index=True)
-
-    st.download_button(
-        "Download filtered data (CSV)",
-        data=table.to_csv(index=False).encode("utf-8"),
-        file_name="filtered_transactions.csv",
-        mime="text/csv",
+    shown = st.multiselect(
+        "Columns to show", all_cols,
+        default=all_cols, key="f_cols"
     )
+
+    if not shown:
+        st.warning("Please select at least one column.")
+    else:
+        table = df[shown]
+
+        if "Date" in shown:
+            table = table.sort_values("Date", ascending=False)
+
+        st.write(f"{len(table):,} rows match the current filters")
+        st.dataframe(table, hide_index=True)
+
+        st.download_button(
+            "Download filtered data (CSV)",
+            data=table.to_csv(index=False).encode("utf-8"),
+            file_name="filtered_transactions.csv",
+            mime="text/csv",
+        )
