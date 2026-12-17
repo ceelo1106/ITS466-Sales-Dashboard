@@ -23,7 +23,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 st.title("Summit & Stream Outfitters")
-#st.caption("Use the filters on the left. Every chart, KPI and the table update together.")
 st.caption("Sales Performance Dashboard | Use the filters to explore the data.")
 
 # ------------------------------------------------------------------ 1. DATA
@@ -42,6 +41,14 @@ def load_data():
             sheets["State_Data"], sheets["Events"])
 
 tx, customers, states, events = load_data()
+# Add customer segments to transaction data
+tx = tx.merge(
+    customers[["CustomerID", "Segment"]],
+    on="CustomerID",
+    how="left"
+)
+
+tx["Segment"] = tx["Segment"].fillna("Unknown")
 
 # ------------------------------------------------------------------ 2. SLICERS (sidebar)
 st.sidebar.header("Filters")
@@ -58,7 +65,8 @@ def reset_filters():
     st.session_state["f_region"] = sorted(tx["Region"].dropna().unique().tolist())
     st.session_state["f_category"] = sorted(tx["Category"].dropna().unique().tolist())
     st.session_state["f_channel"] = sorted(tx["Channel"].dropna().unique().tolist())
-    st.session_state["f_segment"] = sorted(customers["Segment"].dropna().unique().tolist())
+   # st.session_state["f_segment"] = sorted(customers["Segment"].dropna().unique().tolist())
+    st.session_state["f_segment"] = sorted(tx["Segment"].dropna().unique().tolist())
 
 
 st.sidebar.button("Reset filters", on_click=reset_filters)
@@ -67,9 +75,10 @@ years = slicer("Year", tx["Year"], "f_year")
 regions = slicer("Region", tx["Region"], "f_region")
 categories = slicer("Category", tx["Category"], "f_category")
 channels = slicer("Channel", tx["Channel"], "f_channel")
-segments = slicer("Customer segment", customers["Segment"], "f_segment")
+#segments = slicer("Customer segment", customers["Segment"], "f_segment")
+segments = slicer("Customer segment", tx["Segment"], "f_segment")
 
-st.sidebar.caption("Customer segment applies to the Customers tab only.")
+#st.sidebar.caption("Customer segment applies to the Customers tab only.")
 
 
 # ------------------------------------------------------------------ 3. FILTER
@@ -78,6 +87,7 @@ mask = (
     & tx["Region"].isin(regions)
     & tx["Category"].isin(categories)
     & tx["Channel"].isin(channels)
+    & tx["Segment"].isin(segments)
 )
 df = tx[mask]                       # every chart and the table use df
 
@@ -194,8 +204,8 @@ fig_bar.update_traces(textposition="outside", cliponaxis=False)
 
 # Customer scatterplot - Section S8
 cust = customers[
-    customers["Region"].isin(regions)
-    & customers["Segment"].isin(segments)
+    customers["CustomerID"].isin(df["CustomerID"])
+   # & customers["Segment"].isin(segments)
 ]
 
 fig_scatter = px.scatter(
@@ -333,10 +343,11 @@ with tab_customers:
     if cust.empty:
         st.warning("No customers match the selected filters.")
     else:
+        st.write(f"{len(cust):,} customers match the selected filters.")
         st.plotly_chart(fig_scatter)
 
     st.caption(
-        "This chart responds to Region and Customer Segment only."
+        "Shows lifetime spending for customers matching the selected filters."
     )
 
 with tab_data:
